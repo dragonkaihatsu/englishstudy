@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>英文法ダンジョン</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 明るく元気なレトロRPG。大人が毎日少しずつ学び直せる
+   IDEA: 中学英文法を「ダンジョンの階層」として1単元ずつ攻略する冒険マップ
+   PICTURE: ステージマップと、1問正解するごとに攻撃するバトル画面
+   COLOUR and TYPE: 夜のダンジョンの紫、金色のアクセント、正解は緑、不正解は赤。DotGothic16 + M PLUS Rounded 1c
+   LAYOUT: 縦1列。マップ → ルール確認 → バトル → 結果 */
+:root{color-scheme:dark;--bg:#17122b;--stone:#241d40;--stone2:#2f2754;--ink:#f4f0ff;--dim:#b9b0d9;--gold:#ffcc33;--ok:#3ddc84;--ng:#ff5a6a;--line:#41376e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "M PLUS Rounded 1c",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+.wrap{max-width:560px;margin:0 auto;padding:16px 16px 40px}
+h1,h2,.pix{font-family:"DotGothic16",monospace;font-weight:400}
+h1{font-size:clamp(32px,9vw,44px);line-height:1.05;margin:8px 0 4px;text-align:center;color:var(--gold);text-shadow:0 3px 0 #8a5a00}
+h2{font-size:22px;margin:22px 0 8px;color:var(--gold)}
+.sub{text-align:center;color:var(--dim);margin:0 0 14px}
+.screen{display:none}.screen.on{display:block}
+.arena{position:relative;background:linear-gradient(#2a2150,#1d1738 70%,#141027);border:3px solid var(--line);border-radius:16px;overflow:hidden;aspect-ratio:16/10}
+.arena svg{position:absolute;inset:0;width:100%;height:100%}
+.hud{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0}
+.hp{flex:1;height:14px;background:#0d0a1a;border:2px solid var(--line);border-radius:8px;overflow:hidden}
+.hp i{display:block;height:100%;background:linear-gradient(90deg,#ff7a45,#ffcc33);transition:width .35s}
+.hearts{font-size:20px;letter-spacing:2px;color:var(--ng);white-space:nowrap}
+.stat{font-family:"DotGothic16",monospace;color:var(--dim);font-size:14px;white-space:nowrap}
+.card{background:var(--stone);border:3px solid var(--line);border-radius:16px;padding:16px;margin-top:12px}
+.q{font-size:clamp(20px,5.6vw,26px);line-height:1.4;font-weight:800;margin:4px 0 2px;text-align:center}
+.q b{display:inline-block;min-width:3.2em;border-bottom:3px solid var(--gold);color:var(--gold)}
+.ja{color:var(--dim);text-align:center;font-size:14px;margin:0 0 12px}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+button{font:inherit;font-weight:800;color:var(--ink);background:var(--stone2);border:3px solid var(--line);border-radius:12px;min-height:56px;font-size:20px;cursor:pointer;transition:transform .08s}
+button:active{transform:translateY(2px)}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button.ok{background:#164a32;border-color:var(--ok)}
+button.ng{background:#4d1b25;border-color:var(--ng)}
+button:disabled{cursor:default}
+.big{display:block;width:100%;background:var(--gold);color:#2b1a00;border-color:#b98400;margin-top:14px;font-family:"DotGothic16",monospace;font-weight:400;font-size:22px}
+.ghost{display:block;width:100%;margin-top:10px;font-size:17px;min-height:48px}
+.fb{margin-top:12px;padding:12px 14px;border-radius:12px;display:none}
+.fb.on{display:block}.fb.ok{background:#123a28;border:2px solid var(--ok)}.fb.ng{background:#3d1520;border:2px solid var(--ng)}
+.fb strong{font-size:18px}
+.combo{position:absolute;top:10px;left:12px;font-family:"DotGothic16",monospace;color:var(--gold);font-size:18px}
+.dmg{position:absolute;left:50%;top:30%;transform:translateX(-50%);font-family:"DotGothic16",monospace;font-size:34px;color:#fff;text-shadow:0 3px 0 #b3002d;opacity:0;pointer-events:none}
+.dmg.go{animation:pop .7s ease-out}
+@keyframes pop{0%{opacity:1;transform:translate(-50%,10px)}100%{opacity:0;transform:translate(-50%,-40px)}}
+.hit{animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-8px)}50%{transform:translateX(8px)}75%{transform:translateX(-4px)}}
+.map{display:grid;gap:10px}
+.stage{display:flex;align-items:center;gap:12px;text-align:left;font-size:17px;padding:10px 14px;min-height:64px}
+.stage .no{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--bg);border:2px solid var(--line);font-family:"DotGothic16",monospace;color:var(--gold)}
+.stage .t{flex:1}.stage .t small{display:block;color:var(--dim);font-weight:500;font-size:13px}
+.stage .st{flex:none;color:var(--gold);letter-spacing:1px;font-size:16px}
+.stage.clear{border-color:#8a6a14}
+.lock{opacity:.5;font-size:15px;padding:12px 14px;border:2px dashed var(--line);border-radius:12px;color:var(--dim)}
+.prog{height:10px;background:#0d0a1a;border:2px solid var(--line);border-radius:6px;overflow:hidden;margin:6px 0 2px}.prog i{display:block;height:100%;background:var(--gold)}
+.rule{font-size:17px}.rule p{margin:0 0 10px}.rule .ex{background:var(--bg);border-radius:10px;padding:10px 12px;font-size:16px}
+.res{text-align:center}.res .rank{font-family:"DotGothic16",monospace;font-size:64px;line-height:1;color:var(--gold);margin:8px 0}
+.res p{margin:6px 0}
+.miss{text-align:left;margin-top:12px;font-size:15px;padding-left:1.3em}.miss li{margin-bottom:6px}
+.note{color:var(--dim);font-size:13px;text-align:center;margin-top:18px}
+.arena::after{content:"";position:absolute;inset:0;background:#ff1e3c;opacity:0;transition:opacity .25s;pointer-events:none}
+.arena.timeout{border-color:var(--ng)}.arena.timeout::after{opacity:.45}
+.tout{position:absolute;left:0;right:0;top:38%;text-align:center;font-family:"DotGothic16",monospace;font-size:clamp(28px,8vw,40px);color:#fff;text-shadow:0 3px 0 #7a0016;z-index:1;display:none}
+.arena.timeout .tout{display:block}
+.stage.boss{border-color:#8a2a3a;background:linear-gradient(90deg,#3a1a35,var(--stone2))}.stage.boss .no{color:var(--ng);border-color:var(--ng)}
+.arena.fever{box-shadow:inset 0 0 0 4px var(--gold),0 0 18px rgba(255,204,51,.5)}
+.psg{font-size:16px;line-height:1.7;background:var(--bg);border-radius:10px;padding:12px 14px;margin-top:8px;max-height:46vh;overflow-y:auto}.psg p{margin:0 0 10px}
+.psgbox summary{cursor:pointer;min-height:28px}
+.q.long{font-size:clamp(17px,4.6vw,20px);text-align:left}.q.long+.ja{text-align:left}
+.opts.one{grid-template-columns:minmax(0,1fr)}.opts.one button{font-size:16px;text-align:left;padding:10px 14px}
+.stage.read .no{color:var(--ok);border-color:var(--ok)}
+.timer{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+.tbar{flex:1;height:12px;background:#0d0a1a;border:2px solid var(--line);border-radius:7px;overflow:hidden}
+.tbar i{display:block;height:100%;width:100%;background:var(--ok)}
+.tnum{font-family:"DotGothic16",monospace;font-size:22px;min-width:2.6em;text-align:right;white-space:nowrap}
+.timer.warn .tbar i{background:var(--ng)}.timer.warn .tnum{color:var(--ng)}
+.timer.warn{animation:blink .5s steps(1) infinite}
+@keyframes blink{50%{opacity:.2}}
+.slime{animation:bob 1.6s ease-in-out infinite;transform-origin:50% 100%}
+@keyframes bob{50%{transform:scaleY(.94) scaleX(1.04)}}
+@media(prefers-reduced-motion:reduce){.hit,.dmg.go,.slime,.timer.warn{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<section id="s-map" class="screen on">
+  <h1>英文法ダンジョン</h1>
+  <p class="sub">中学英語を1階ずつ攻略して、学び直そう</p>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between"><span class="stat">攻略状況</span><span class="stat" id="total"></span></div>
+    <div class="prog"><i id="totalbar" style="width:0"></i></div>
+    <button class="ghost" id="review" style="display:none"></button>
+  </div>
+  <div id="map"></div>
+  <p class="note">★は最高記録（★★★＝全問正解）。記録はこの端末のブラウザに保存されます。</p>
+</section>
+
+<section id="s-rule" class="screen">
+  <p class="stat" id="rno" style="margin:8px 0 0"></p>
+  <h2 id="rname" style="margin-top:4px"></h2>
+  <div class="card rule" id="rbody"></div>
+  <button class="big" id="go">バトル開始</button>
+  <button class="ghost" data-back>マップにもどる</button>
+</section>
+
+<section id="s-game" class="screen">
+  <div class="hud">
+    <span class="stat" id="prog">1 / 10</span>
+    <div class="hp" aria-label="モンスターのHP"><i id="hpbar" style="width:100%"></i></div>
+    <span class="hearts" id="hearts" aria-label="のこりハート">♥♥♥</span>
+  </div>
+  <div class="arena" id="arena">
+    <svg viewBox="0 0 320 200" id="art" aria-hidden="true"></svg>
+    <div class="combo" id="combo"></div>
+    <div class="dmg" id="dmg">-1</div>
+    <div class="tout">TIME UP!</div>
+  </div>
+  <details class="card psgbox" id="psgbox" open><summary class="stat">本文（タップで開閉）</summary><div class="psg" id="psgtext"></div></details>
+  <div class="card">
+    <div class="timer" id="timer" aria-label="のこり時間"><div class="tbar"><i id="tbar"></i></div><span class="tnum" id="tnum">30秒</span></div>
+    <p class="stat" id="tag" style="text-align:center;margin:0;min-height:1.2em"></p>
+    <p class="q" id="q"></p>
+    <p class="ja" id="ja"></p>
+    <div class="opts" id="opts"></div>
+    <div class="fb" id="fb"></div>
+    <button class="big" id="next" style="display:none">つぎへ</button>
+  </div>
+  <p class="stat" id="score" style="text-align:right;margin-top:8px">SCORE 0</p>
+</section>
+
+<section id="s-res" class="screen">
+  <div class="card res">
+    <p class="pix" id="rtitle" style="font-size:26px;margin:0"></p>
+    <div class="rank" id="rank"></div>
+    <p id="rline"></p>
+    <p class="stat" id="rscore"></p>
+    <ol class="miss" id="miss"></ol>
+    <button class="big" id="again">もう一度挑戦</button>
+    <button class="ghost" data-back>マップにもどる</button>
+  </div>
+</section>
+</div>
+
+<script>
+{
+// [英文, 和訳, 選択肢, 正解, 解説]
+const STAGES=[
+{n:"be動詞",s:"am / is / are",hue:0,
+ r:`<p><b>be動詞は「＝」の記号。</b>主語で使い分けます。</p><p>I → am ／ you・複数 → are ／ それ以外の1人・1つ → is</p><p>否定文は be動詞のうしろに not、疑問文は be動詞を文の先頭に。</p><div class="ex">She is my sister. → Is she your sister?</div>`,
+ q:[["I ___ a student.","私は学生です。",["am","is","are","be"],"am","主語が I のときは am です。"],
+["My father ___ a doctor.","父は医者です。",["am","is","are","do"],"is","my father は1人なので is です。"],
+["Tom and I ___ good friends.","トムと私は仲良しです。",["am","is","are","be"],"are","Tom and I は2人（＝we）なので are です。"],
+["Those dogs ___ cute.","あの犬たちはかわいいです。",["is","am","are","be"],"are","those dogs は複数なので are です。"],
+["___ you from Tokyo?","あなたは東京出身ですか？",["Are","Is","Am","Do"],"Are","you の疑問文は Are を先頭に出します。"],
+["___ she your sister?","彼女はあなたのお姉さんですか？",["Are","Is","Am","Does"],"Is","she の疑問文は Is を先頭に出します。"],
+["I ___ not tired.","私は疲れていません。",["am","is","are","do"],"am","否定文でも、I には am です。"],
+["It ___ sunny today.","今日は晴れています。",["am","is","are","be"],"is","天気を言う it も is です。"],
+["My shoes ___ new.","私のくつは新しいです。",["am","is","are","be"],"are","shoes は複数形なので are です。"],
+["\"Are you busy?\" \"No, I'm ___.\"","「忙しい？」「いいえ。」",["not","no","am","isn't"],"not","No, I'm not. の形で答えます。"],
+["You and Mika ___ kind.","あなたとミカは親切です。",["am","is","are","be"],"are","You and Mika は2人なので are です。"],
+["Everyone ___ happy.","みんな幸せです。",["am","is","are","be"],"is","everyone は1人ずつを指すので is。ひっかけ注意！"]]},
+{n:"一般動詞",s:"play / like / have など",hue:40,
+ r:`<p><b>「〜する」は動詞をそのまま使います。</b></p><p>否定文は do not（don't）＋動詞、疑問文は Do を文の先頭に。</p><p>be動詞と一般動詞は、1つの文にいっしょに入れません。</p><div class="ex">I play tennis. → Do you play tennis?</div>`,
+ q:[["I ___ tennis every day.","私は毎日テニスをします。",["play","plays","am","is"],"play","主語が I なので、動詞はそのままの形です。"],
+["We ___ English at school.","私たちは学校で英語を勉強します。",["study","studies","are","is"],"study","we のときも、動詞はそのままの形です。"],
+["___ you like cats?","ねこは好きですか？",["Do","Does","Are","Is"],"Do","一般動詞の疑問文は Do を先頭に出します。"],
+["I ___ not have a car.","私は車を持っていません。",["do","does","am","is"],"do","一般動詞の否定文は do not を動詞の前に置きます。"],
+["They ___ in Osaka.","彼らは大阪に住んでいます。",["live","lives","are live","living"],"live","they は複数なので、そのままの形です。"],
+["\"Do you play the piano?\" \"Yes, I ___.\"","「ピアノを弾きますか？」「はい。」",["do","am","play","does"],"do","Do で聞かれたら do で答えます。"],
+["\"Do they know Ken?\" \"No, they ___.\"","「彼らはケンを知っていますか？」「いいえ。」",["don't","doesn't","aren't","not"],"don't","No, they don't. で答えます。"],
+["I ___ coffee in the morning.","私は朝コーヒーを飲みます。",["drink","drinks","am drink","drinking"],"drink","I のときは、動詞はそのままの形です。"],
+["I ___ to school by bus.","私はバスで学校に行きます。",["go","goes","am go","going"],"go","be動詞と一般動詞はいっしょに使いません。"],
+["You ___ a nice bag.","すてきなかばんを持っていますね。",["have","has","are","haves"],"have","you のときは have です。"]]},
+{n:"三単現",s:"plays / has / does",hue:80,
+ r:`<p><b>主語が he・she・it など1人・1つで、現在の文なら、動詞に -s / -es を付けます。</b></p><p>study → studies、watch → watches、have → has に注意。</p><p>否定文は doesn't ＋原形、疑問文は Does ＋主語＋原形。</p><div class="ex">She plays tennis. → Does she play tennis?</div>`,
+ q:[["She ___ tennis every day.","彼女は毎日テニスをします。",["play","plays","playing","is play"],"plays","she なので -s を付けます。"],
+["My brother ___ math.","兄は数学を勉強します。",["study","studies","studys","is study"],"studies","子音字＋y で終わる語は y を i に変えて -es。"],
+["___ he like dogs?","彼は犬が好きですか？",["Do","Does","Is","Are"],"Does","he の疑問文は Does を先頭に出します。"],
+["Ken ___ not eat natto.","ケンは納豆を食べません。",["do","does","is","are"],"does","he・she の否定文は does not。"],
+["My mother ___ TV after dinner.","母は夕食後にテレビを見ます。",["watch","watchs","watches","watching"],"watches","ch で終わる語は -es を付けます。"],
+["He ___ two sisters.","彼には姉妹が2人います。",["have","has","haves","is"],"has","have は三単現で has になります。"],
+["\"Does she live here?\" \"Yes, she ___.\"","「彼女はここに住んでいますか？」「はい。」",["does","do","is","lives"],"does","Does で聞かれたら does で答えます。"],
+["\"Does Tom speak Japanese?\" \"No, he ___.\"","「トムは日本語を話しますか？」「いいえ。」",["doesn't","don't","isn't","not"],"doesn't","No, he doesn't. で答えます。"],
+["Does your father ___ to work by car?","お父さんは車で通勤しますか？",["go","goes","going","went"],"go","Does を使ったら、動詞は原形に戻します。"],
+["My cat ___ on the sofa.","うちのねこはソファで寝ます。",["sleep","sleeps","sleeping","is sleep"],"sleeps","my cat は1匹なので -s を付けます。"]]},
+{n:"疑問詞",s:"what / where / how など",hue:120,
+ r:`<p><b>疑問詞は文の先頭に置きます。</b></p><p>what 何 ／ who 誰 ／ where どこ ／ when いつ ／ why なぜ ／ which どちら ／ whose 誰の ／ how どう・どのくらい</p><p>how old（何歳）、how many（いくつ）のように、how はセットでもよく使います。</p><div class="ex">Where do you live? — I live in Osaka.</div>`,
+ q:[["___ is your name?","あなたの名前は何ですか？",["What","Where","Who","How"],"What","「何」は what です。"],
+["___ do you live?","どこに住んでいますか？",["Where","When","What","Who"],"Where","「どこ」は where です。"],
+["___ is your birthday?","誕生日はいつですか？",["When","Where","Which","How"],"When","「いつ」は when です。"],
+["___ is that man?","あの男の人は誰ですか？",["Who","What","Whose","Which"],"Who","「誰」は who です。"],
+["___ old is your sister?","お姉さんは何歳ですか？",["How","What","When","Who"],"How","年齢は how old で聞きます。"],
+["___ bag is this? — It's mine.","これは誰のかばんですか？—私のです。",["Whose","Who","Which","What"],"Whose","「誰の」は whose です。"],
+["How ___ pens do you have?","ペンを何本持っていますか？",["many","much","old","long"],"many","数を聞くときは how many ＋複数形です。"],
+["___ do you like, tea or coffee?","紅茶とコーヒー、どちらが好きですか？",["Which","What","Who","Where"],"Which","「どちら」は which です。"],
+["___ do you study English? — Because I like movies.","なぜ英語を勉強するのですか？",["Why","How","What","When"],"Why","Because で答えているので「なぜ」の why です。"],
+["___ do you go to school? — By bike.","どうやって学校に行きますか？—自転車です。",["How","What","Where","Why"],"How","手段を聞くときは how です。"]]},
+{n:"複数形と代名詞",s:"dogs / children / him / mine",hue:160,
+ r:`<p><b>2つ以上のものは名詞に -s / -es。</b>box → boxes、city → cities、child → children に注意。</p><p><b>代名詞は役割で形が変わります。</b></p><div class="ex">I・my・me・mine ／ he・his・him・his ／ she・her・her・hers ／ we・our・us・ours ／ they・their・them・theirs</div>`,
+ q:[["I have two ___.","私は犬を2匹飼っています。",["dog","dogs","doges","a dog"],"dogs","2匹なので複数形の dogs です。"],
+["I have three ___.","私は箱を3つ持っています。",["box","boxs","boxes","boxies"],"boxes","x で終わる語は -es を付けます。"],
+["Look at those ___.","あの子どもたちを見て。",["child","childs","children","childrens"],"children","child の複数形は children です。"],
+["This is Ken. I like ___.","こちらはケンです。私は彼が好きです。",["he","his","him","he's"],"him","「彼を」は him です。"],
+["That is ___ bag.","あれは私のかばんです。",["I","my","me","mine"],"my","「私の」＋名詞は my です。"],
+["These books are ___.","これらの本は私のものです。",["my","me","mine","I"],"mine","「私のもの」は mine です。"],
+["Mika is my friend. ___ is kind.","ミカは友だちです。彼女は親切です。",["She","Her","Hers","He"],"She","「彼女は」は she です。"],
+["Do you know ___?","彼らを知っていますか？",["they","their","them","theirs"],"them","「彼らを」は them です。"],
+["___ house is big.","私たちの家は大きいです。",["Our","We","Us","Ours"],"Our","「私たちの」は our です。"],
+["I know three ___ in Japan.","日本の都市を3つ知っています。",["citys","cities","city","cityes"],"cities","子音字＋y は y を i に変えて -es です。"]]},
+{n:"命令文",s:"Open〜 / Don't〜 / Let's〜",hue:200,
+ r:`<p><b>命令文は主語を言わず、動詞の原形で始めます。</b></p><p>be動詞の文は Be 〜。「〜しないで」は Don't ＋原形、「〜しよう」は Let's ＋原形。</p><div class="ex">Be quiet. ／ Don't run. ／ Let's go.</div>`,
+ q:[["___ the window, please.","窓を開けてください。",["Open","Opens","Opening","To open"],"Open","命令文は動詞の原形で始めます。"],
+["___ quiet in the library.","図書館では静かにしなさい。",["Be","Are","Is","Do"],"Be","be動詞の命令文は Be で始めます。"],
+["___ run here.","ここで走らないで。",["Don't","Not","No","Doesn't"],"Don't","「〜しないで」は Don't ＋原形です。"],
+["___ be late.","遅れないでね。",["Don't","Not","Aren't","No"],"Don't","be動詞の命令文の否定も Don't be です。"],
+["___ go to the park.","公園に行きましょう。",["Let's","Let","Lets","Please"],"Let's","「〜しよう」は Let's です。"],
+["Please ___ me.","手伝ってください。",["help","helps","helping","to help"],"help","please を付けても動詞は原形です。"],
+["___ careful!","気をつけて！",["Be","Are","Do","Is"],"Be","careful は形容詞なので Be が必要です。"],
+["Let's ___ lunch.","お昼ごはんを食べよう。",["have","has","having","to have"],"have","Let's のあとは動詞の原形です。"],
+["___ touch this.","これにさわらないで。",["Don't","Not","No","Doesn't"],"Don't","Don't ＋原形で禁止を表します。"],
+["Ken, ___ up! It's seven.","ケン、起きて！7時だよ。",["get","gets","getting","got"],"get","呼びかけがあっても、命令文は原形です。"]]},
+{n:"現在進行形",s:"am / is / are ＋ ing",hue:240,
+ r:`<p><b>be動詞＋動詞の ing形で「今〜している」。</b></p><p>swim → swimming、write → writing のように、つづりが変わる語に注意。</p><p>know や like など、状態を表す動詞はふつう進行形にしません。</p><div class="ex">I am watching TV now.</div>`,
+ q:[["I am ___ TV now.","私は今テレビを見ています。",["watch","watches","watching","watched"],"watching","be動詞のあとは ing形です。"],
+["She ___ cooking dinner.","彼女は夕食を作っています。",["is","are","am","does"],"is","she なので is ＋ ing形です。"],
+["They are ___ in the pool.","彼らはプールで泳いでいます。",["swiming","swimming","swim","swims"],"swimming","swim は m を重ねて swimming です。"],
+["___ you studying now?","今、勉強していますか？",["Are","Do","Is","Does"],"Are","進行形の疑問文は be動詞を先頭に出します。"],
+["He is ___ a letter.","彼は手紙を書いています。",["writeing","writing","write","writes"],"writing","e で終わる語は e を取って ing です。"],
+["We ___ not playing games.","私たちはゲームをしていません。",["are","do","is","am"],"are","進行形の否定文は be動詞のうしろに not です。"],
+["\"Is it raining?\" \"Yes, it ___.\"","「雨が降っていますか？」「はい。」",["is","does","rains","are"],"is","Is で聞かれたら is で答えます。"],
+["What are you ___? — I'm reading.","何をしているの？—読書中です。",["doing","do","does","did"],"doing","「何をしているの」は What are you doing? です。"],
+["Look! The dog is ___.","見て！犬が走っているよ。",["runing","running","run","runs"],"running","run は n を重ねて running です。"],
+["I ___ him.","私は彼を知っています。",["know","am knowing","knows","knowing"],"know","know は状態を表すので、進行形にしません。ひっかけ注意！"]]},
+{n:"助動詞 can",s:"can ＋ 動詞の原形",hue:280,
+ r:`<p><b>can ＋動詞の原形で「〜できる」。</b></p><p>主語が he・she でも、can も動詞も形は変わりません。</p><p>否定は can't（cannot）、疑問文は Can を先頭に。Can I 〜? は「〜してもいい？」、Can you 〜? は「〜してくれる？」の意味にもなります。</p><div class="ex">She can swim. → Can she swim?</div>`,
+ q:[["I can ___ the piano.","私はピアノが弾けます。",["play","plays","playing","to play"],"play","can のあとは動詞の原形です。"],
+["She can ___ English well.","彼女は英語を上手に話せます。",["speak","speaks","speaking","spoke"],"speak","she でも can のあとは原形です。"],
+["___ you swim?","泳げますか？",["Can","Do","Are","Does"],"Can","can の疑問文は Can を先頭に出します。"],
+["I ___ cook.","私は料理ができません。",["can't","don't","am not","not"],"can't","「できない」は can't です。"],
+["\"Can he drive?\" \"Yes, he ___.\"","「彼は運転できますか？」「はい。」",["can","does","is","drives"],"can","Can で聞かれたら can で答えます。"],
+["___ I use your pen?","ペンを借りてもいい？",["Can","Do","Am","Does"],"Can","Can I 〜? で「〜してもいい？」です。"],
+["My grandmother ___ use a smartphone.","祖母はスマホが使えます。",["can","cans","is can","does"],"can","can に -s は付きません。"],
+["What ___ you see?","何が見えますか？",["can","do can","are","cans"],"can","疑問詞のあとに can ＋主語が続きます。"],
+["Tom can't ___ natto.","トムは納豆が食べられません。",["eat","eats","eating","ate"],"eat","can't のあとも原形です。"],
+["___ you help me?","手伝ってくれる？",["Can","Are","Does","Is"],"Can","Can you 〜? で「〜してくれる？」です。"]]},
+{n:"過去形",s:"played / went / was",hue:320,
+ r:`<p><b>一般動詞の過去形は -ed。</b>go → went、buy → bought のような不規則変化に注意。</p><p>be動詞の過去形は was（I・1人・1つ）と were（you・複数）。</p><p>否定文・疑問文は did を使い、動詞は原形に戻します。</p><div class="ex">I went to Kyoto. → Did you go to Kyoto?</div>`,
+ q:[["I ___ soccer yesterday.","私は昨日サッカーをしました。",["play","played","plays","playing"],"played","yesterday があるので過去形です。"],
+["She ___ to Kyoto last week.","彼女は先週京都に行きました。",["goed","went","gone","goes"],"went","go の過去形は went です。"],
+["We ___ busy yesterday.","私たちは昨日忙しかったです。",["was","were","are","is"],"were","we の be動詞の過去形は were です。"],
+["I ___ tired last night.","昨夜は疲れていました。",["was","were","am","did"],"was","I の be動詞の過去形は was です。"],
+["___ you watch the game?","試合を見ましたか？",["Did","Do","Were","Was"],"Did","一般動詞の過去の疑問文は Did を先頭に出します。"],
+["He ___ not come to school.","彼は学校に来ませんでした。",["did","does","was","is"],"did","過去の否定文は did not ＋原形です。"],
+["\"Did you eat breakfast?\" \"No, I ___.\"","「朝ごはん食べた？」「いいえ。」",["didn't","don't","wasn't","not"],"didn't","No, I didn't. で答えます。"],
+["I ___ a new bike last month.","先月、新しい自転車を買いました。",["buyed","bought","buy","buys"],"bought","buy の過去形は bought です。"],
+["They ___ at home yesterday.","彼らは昨日家にいました。",["was","were","are","did"],"were","they の be動詞の過去形は were です。"],
+["Did she ___ the letter?","彼女は手紙を書きましたか？",["write","wrote","writes","written"],"write","Did を使ったら、動詞は原形に戻します。"]]}
+];
+STAGES.forEach(s=>{s.g=1});
+STAGES.push(
+{g:2,n:"過去進行形",s:"was / were ＋ ing",hue:20,
+ r:`<p><b>was / were ＋動詞の ing形で「（そのとき）〜していた」。</b></p><p>I・1人・1つ → was ／ you・複数 → were</p><p>疑問文は Was / Were を先頭に。know などの状態を表す動詞は進行形にしません。</p><div class="ex">I was watching TV at nine.</div>`,
+ q:[["I ___ watching TV at nine last night.","昨夜9時、私はテレビを見ていました。",["was","were","am","did"],"was","I の過去進行形は was ＋ ing形です。"],
+["They ___ playing soccer then.","彼らはそのときサッカーをしていました。",["was","were","are","did"],"were","they は複数なので were です。"],
+["___ you sleeping at that time?","そのとき寝ていましたか？",["Were","Was","Did","Are"],"Were","you の疑問文は Were を先頭に出します。"],
+["She was ___ a bath when I called her.","電話したとき、彼女はお風呂に入っていました。",["take","took","taking","takes"],"taking","was のあとは ing形です。"],
+["We ___ not studying then.","私たちはそのとき勉強していませんでした。",["were","was","did","are"],"were","否定文は were のうしろに not です。"],
+["\"Was it raining?\" \"Yes, it ___.\"","「雨が降っていましたか？」「はい。」",["was","did","is","were"],"was","Was で聞かれたら was で答えます。"],
+["What were you ___ at ten?","10時に何をしていましたか？",["doing","do","did","done"],"doing","「何をしていたの」は What were you doing? です。"],
+["He was ___ in the park.","彼は公園で走っていました。",["runing","running","run","ran"],"running","run は n を重ねて running です。"],
+["My mother ___ cooking when I got home.","帰宅したとき、母は料理をしていました。",["was","were","is","did"],"was","my mother は1人なので was です。"],
+["I ___ the answer then.","私はそのとき答えを知っていました。",["knew","was knowing","know","knowing"],"knew","know は状態を表すので進行形にせず、過去形 knew を使います。"]]},
+{g:2,n:"未来の表現",s:"will / be going to",hue:60,
+ r:`<p><b>will ＋動詞の原形、be going to ＋動詞の原形で「〜するつもり・〜するだろう」。</b></p><p>will not は won't と短くできます。疑問文は Will を先頭に、be going to は be動詞を先頭に。</p><div class="ex">It will rain tomorrow. ／ I'm going to visit Kyoto.</div>`,
+ q:[["It ___ rain tomorrow.","明日は雨が降るでしょう。",["will","is","does","was"],"will","未来のことなので will ＋原形です。"],
+["I'm going ___ visit Kyoto.","京都を訪れるつもりです。",["to","for","will","at"],"to","be going to ＋原形の形です。"],
+["She will ___ busy tomorrow.","彼女は明日忙しいでしょう。",["be","is","are","being"],"be","will のあとは原形なので、is ではなく be です。"],
+["___ you come to the party?","パーティーに来ますか？",["Will","Do","Does","Are"],"Will","will の疑問文は Will を先頭に出します。"],
+["I ___ not be late.","遅れません。",["will","am","do","going"],"will","will not ＋原形で否定文です。"],
+["We are going to ___ tennis.","私たちはテニスをするつもりです。",["play","plays","playing","played"],"play","be going to のあとは原形です。"],
+["\"Will he come?\" \"No, he ___.\"","「彼は来るでしょうか？」「いいえ。」",["won't","doesn't","isn't","don't"],"won't","will not を短くした won't で答えます。"],
+["___ are you going to do this weekend?","今週末は何をするつもりですか？",["What","Where","Who","When"],"What","「何を」は what です。"],
+["He ___ going to buy a new car.","彼は新しい車を買うつもりです。",["is","will","does","are"],"is","he なので is going to です。"],
+["I will ___ you later.","あとで電話します。",["call","calls","calling","called"],"call","will のあとは原形です。"]]},
+{g:2,n:"助動詞",s:"must / have to / should / may",hue:100,
+ r:`<p><b>助動詞＋動詞の原形で、話し手の気持ちを加えます。</b></p><p>must 〜しなければならない ／ have to 〜しなければならない ／ should 〜したほうがいい ／ may 〜してもよい・〜かもしれない</p><p>must not は「〜してはいけない」、don't have to は「〜しなくてよい」で意味が違います。</p><div class="ex">You must not run here. ／ You don't have to hurry.</div>`,
+ q:[["You ___ wear a seat belt.","シートベルトをしなければなりません。",["must","musts","are","do"],"must","must に -s は付きません。"],
+["She has ___ get up early.","彼女は早起きしなければなりません。",["to","for","at","must"],"to","has to ＋原形の形です。"],
+["You ___ not run here.","ここで走ってはいけません。",["must","have","do","are"],"must","must not で「〜してはいけない」です。"],
+["You don't ___ to hurry.","急がなくていいですよ。",["have","must","has","had"],"have","don't have to で「〜しなくてよい」です。"],
+["You ___ see a doctor.","医者に診てもらったほうがいいですよ。",["should","must","may","will"],"should","「〜したほうがいい」は should です。"],
+["___ I come in?","入ってもいいですか？",["May","Must","Should","Do"],"May","May I 〜? で「〜してもいいですか」です。"],
+["He ___ to work on Sundays.","彼は日曜日も働かなければなりません。",["have","has","must","is"],"has","he なので has to です。"],
+["It ___ rain this afternoon.","午後は雨が降るかもしれません。",["may","must","should","has"],"may","「〜かもしれない」は may です。"],
+["I had ___ wait for an hour.","1時間待たなければなりませんでした。",["to","for","at","must"],"to","過去は had to ＋原形です。must に過去形はありません。"],
+["___ I open the window?","窓を開けましょうか？",["Shall","Will","Must","Do"],"Shall","Shall I 〜? で「〜しましょうか」です。"]]},
+{g:2,n:"接続詞",s:"when / if / because / that",hue:140,
+ r:`<p><b>接続詞は文と文をつなぎます。</b></p><p>when 〜するとき ／ if もし〜なら ／ because 〜なので ／ that 〜ということ ／ but しかし ／ so だから</p><p>when や if の文の中では、未来のことでも現在形を使います。</p><div class="ex">If it rains tomorrow, I will stay home.</div>`,
+ q:[["I was watching TV ___ he called me.","彼が電話してきたとき、私はテレビを見ていました。",["when","because","but","so"],"when","「〜するとき」は when です。"],
+["___ it is sunny tomorrow, let's go hiking.","明日晴れたら、ハイキングに行こう。",["If","Because","But","So"],"If","「もし〜なら」は if です。"],
+["I stayed home ___ I was sick.","具合が悪かったので家にいました。",["because","but","if","that"],"because","理由を表すのは because です。"],
+["I think ___ he is right.","彼は正しいと思います。",["that","what","because","when"],"that","think that 〜で「〜だと思う」です。"],
+["If it ___ tomorrow, I will stay home.","明日雨なら、家にいます。",["rains","will rain","rain","rained"],"rains","if の文の中では未来のことでも現在形。ひっかけ注意！"],
+["I like dogs, ___ my sister likes cats.","私は犬が好きですが、妹はねこが好きです。",["but","so","because","if"],"but","反対のことをつなぐのは but です。"],
+["I was tired, ___ I went to bed early.","疲れていたので、早く寝ました。",["so","but","because","if"],"so","「だから」は so です。"],
+["Call me ___ you get home.","家に着いたら電話してね。",["when","because","that","but"],"when","「〜したら・〜するとき」は when です。"],
+["I know ___ she is busy.","彼女が忙しいことは知っています。",["that","what","when","so"],"that","know that 〜で「〜ということを知っている」です。"],
+["When I ___ home, my mother was cooking.","私が帰宅したとき、母は料理中でした。",["got","get","getting","gets"],"got","過去の話なので過去形 got です。"]]},
+{g:2,n:"There is / There are",s:"〜がある・〜がいる",hue:180,
+ r:`<p><b>There is / are ＋もの・人で「〜がある・〜がいる」。</b></p><p>1つ・数えられないもの → is ／ 複数 → are。過去は was / were。</p><p>疑問文は Is / Are を there の前に出します。</p><div class="ex">There are three books on the desk.</div>`,
+ q:[["There ___ a cat under the table.","テーブルの下にねこがいます。",["is","are","be","has"],"is","a cat は1匹なので is です。"],
+["There ___ three books on the desk.","机の上に本が3冊あります。",["is","are","am","has"],"are","three books は複数なので are です。"],
+["___ there a park near here?","この近くに公園はありますか？",["Is","Are","Does","Do"],"Is","疑問文は Is を there の前に出します。"],
+["There ___ many people in the park yesterday.","昨日、公園にはたくさんの人がいました。",["were","was","are","is"],"were","yesterday で複数なので were です。"],
+["There ___ not any milk in the fridge.","冷蔵庫に牛乳がありません。",["is","are","has","do"],"is","milk は数えられないので is です。"],
+["\"Are there any eggs?\" \"Yes, there ___.\"","「卵はありますか？」「はい。」",["are","is","do","have"],"are","Are で聞かれたら are で答えます。"],
+["How many students ___ there in your class?","クラスに生徒は何人いますか？",["are","is","do","have"],"are","how many のあとは複数なので are です。"],
+["There ___ a big tree here ten years ago.","10年前、ここに大きな木がありました。",["was","were","is","are"],"was","ten years ago で1本なので was です。"],
+["There is ___ water in the glass.","コップに水が少し入っています。",["some","many","a","an"],"some","数えられない water には some を使います。"],
+["There are two ___ in my room.","私の部屋には窓が2つあります。",["windows","window","a window","windowes"],"windows","two のあとは複数形です。"]]},
+{g:2,n:"不定詞",s:"to ＋ 動詞の原形",hue:220,
+ r:`<p><b>to ＋動詞の原形には3つの使い方があります。</b></p><p>① 〜すること（I want to go.）② 〜するための・〜すべき（something to drink）③ 〜するために・〜して（I went to buy milk.）</p><p>want・hope・decide のあとは to ＋原形です。</p><div class="ex">It is important to read books.</div>`,
+ q:[["I want ___ a doctor.","私は医者になりたいです。",["to be","be","being","am"],"to be","want to ＋原形。be動詞の原形は be です。"],
+["She went to the library ___ study.","彼女は勉強するために図書館に行きました。",["to","for","at","in"],"to","「〜するために」は to ＋原形です。"],
+["I have a lot of homework ___ do.","やるべき宿題がたくさんあります。",["to","for","at","of"],"to","「〜すべき」は名詞のうしろに to ＋原形です。"],
+["I'm happy ___ see you.","会えてうれしいです。",["to","for","at","of"],"to","感情の理由「〜して」も to ＋原形です。"],
+["It is important ___ read books.","本を読むことは大切です。",["to","for","at","in"],"to","It is 〜 to ＋原形で「…することは〜だ」です。"],
+["He decided ___ abroad.","彼は留学することに決めました。",["to study","study","studying","studied"],"to study","decide のあとは to ＋原形です。"],
+["I want ___ to Hokkaido.","北海道に行きたいです。",["to go","go","going","went"],"to go","want to ＋原形です。"],
+["Do you have anything ___ drink?","何か飲むものはありますか？",["to","for","of","at"],"to","anything to drink で「何か飲むもの」です。"],
+["I don't know what ___ say.","何と言えばいいか分かりません。",["to","for","I","of"],"to","what to ＋原形で「何を〜すればいいか」です。"],
+["I hope ___ you again.","また会えるといいな。",["to see","seeing","see","saw"],"to see","hope のあとは to ＋原形です。"]]},
+{g:2,n:"動名詞",s:"動詞の ing形「〜すること」",hue:260,
+ r:`<p><b>動詞の ing形で「〜すること」。</b>主語や目的語になります。</p><p>enjoy・finish・give up のあとは ing形（to ＋原形は使わない）。</p><p>at・for・in など前置詞のあとも ing形です。</p><div class="ex">I enjoy playing tennis. ／ Thank you for helping me.</div>`,
+ q:[["I enjoy ___ tennis.","テニスをするのを楽しみます。",["to play","playing","play","played"],"playing","enjoy のあとは ing形です。"],
+["I finished ___ my homework.","宿題をやり終えました。",["doing","to do","do","did"],"doing","finish のあとは ing形です。"],
+["___ English is fun.","英語を話すことは楽しい。",["Speaking","Speak","Speaks","Spoke"],"Speaking","「〜すること」が主語のときは ing形です。"],
+["She is good at ___ pictures.","彼女は絵を描くのが得意です。",["drawing","draw","to draw","drew"],"drawing","前置詞 at のあとは ing形です。"],
+["Thank you for ___ me.","手伝ってくれてありがとう。",["helping","help","to help","helped"],"helping","前置詞 for のあとは ing形です。"],
+["My hobby is ___ stamps.","私の趣味は切手を集めることです。",["collecting","collect","collects","collected"],"collecting","「〜すること」は ing形で表せます。"],
+["How about ___ shopping?","買い物に行くのはどう？",["going","go","to go","went"],"going","How about のあとは ing形です。"],
+["Don't give up ___ English.","英語の勉強をあきらめないで。",["studying","to study","study","studies"],"studying","give up のあとは ing形です。"],
+["I'm looking forward to ___ you.","あなたに会えるのを楽しみにしています。",["seeing","see","saw","seen"],"seeing","この to は前置詞なので ing形が続きます。ひっかけ注意！"],
+["He is interested in ___ Japanese culture.","彼は日本文化を学ぶことに興味があります。",["learning","learn","to learn","learned"],"learning","前置詞 in のあとは ing形です。"]]},
+{g:2,n:"比較",s:"-er / -est / more / as 〜 as",hue:300,
+ r:`<p><b>2つを比べる → 比較級（-er / more）＋than。3つ以上で一番 → the ＋最上級（-est / most）。</b></p><p>長い語は more / most。good → better → best は不規則。</p><p>as 〜 as で「…と同じくらい〜」。</p><div class="ex">Tom is taller than Ken. ／ Ken is the tallest of the five.</div>`,
+ q:[["Tom is ___ than Ken.","トムはケンより背が高い。",["tall","taller","tallest","more tall"],"taller","than があるので比較級です。"],
+["This is the ___ mountain in Japan.","これは日本で一番高い山です。",["high","higher","highest","most high"],"highest","the ＋最上級で「一番〜」です。"],
+["This book is ___ interesting than that one.","この本はあの本よりおもしろい。",["more","most","much","very"],"more","長い語は more ＋原級で比較級にします。"],
+["This is the ___ popular song in Japan.","これは日本で一番人気の歌です。",["most","more","much","best"],"most","長い語の最上級は the most です。"],
+["I am as old ___ you.","私はあなたと同い年です。",["as","than","so","to"],"as","as 〜 as で「…と同じくらい〜」です。"],
+["This pen is ___ than that one.","このペンはあのペンより良い。",["better","gooder","best","more good"],"better","good の比較級は better です。"],
+["He runs the ___ in his class.","彼はクラスで一番速く走ります。",["fastest","faster","fast","most fast"],"fastest","in his class の中で一番なので最上級です。"],
+["I like summer ___ than winter.","冬より夏が好きです。",["better","more good","well","best"],"better","like 〜 better than … で「…より〜が好き」です。"],
+["Ken is the tallest ___ the five.","ケンは5人の中で一番背が高い。",["of","in","than","as"],"of","数（the five）のときは of、場所や集団のときは in です。"],
+["This is the ___ book of the three.","これは3冊の中で一番良い本です。",["best","better","good","most good"],"best","good の最上級は best です。"]]},
+{g:2,n:"受け身",s:"be動詞 ＋ 過去分詞",hue:340,
+ r:`<p><b>be動詞＋過去分詞で「〜される・〜された」。</b></p><p>する人を言うときは by 〜。過去分詞は speak → spoken、take → taken のような不規則変化に注意。</p><div class="ex">English is spoken in many countries.</div>`,
+ q:[["This room is ___ every day.","この部屋は毎日掃除されます。",["clean","cleans","cleaned","cleaning"],"cleaned","be動詞＋過去分詞で受け身です。"],
+["English is ___ in many countries.","英語は多くの国で話されています。",["speak","spoke","spoken","speaking"],"spoken","speak の過去分詞は spoken です。"],
+["This book ___ written by Soseki.","この本は漱石によって書かれました。",["was","is","did","were"],"was","過去の受け身で、book は1冊なので was です。"],
+["These pictures were ___ by my father.","これらの写真は父が撮りました。",["taken","took","take","taking"],"taken","take の過去分詞は taken です。"],
+["___ this car made in Japan?","この車は日本製ですか？",["Is","Does","Was it","Do"],"Is","受け身の疑問文は be動詞を先頭に出します。"],
+["The window was ___ by Ken.","窓はケンに割られました。",["broken","broke","break","breaking"],"broken","break の過去分詞は broken です。"],
+["Many stars can be ___ tonight.","今夜はたくさんの星が見られます。",["seen","saw","see","seeing"],"seen","can be ＋過去分詞の形です。"],
+["Rice ___ grown in this area.","この地域では米が作られています。",["is","are","does","has"],"is","rice は数えられないので is です。"],
+["He is loved ___ everyone.","彼はみんなに愛されています。",["by","of","from","with"],"by","「〜によって」は by です。"],
+["The bridge was ___ in 1990.","その橋は1990年に建てられました。",["built","build","building","builds"],"built","build の過去分詞は built です。"]]},
+{g:3,n:"現在完了",s:"have ＋ 過去分詞",hue:10,
+ r:`<p><b>have / has ＋過去分詞で、過去から今につながることを表します。</b></p><p>継続（ずっと〜している：for / since）、経験（〜したことがある：ever / never）、完了（〜したところだ：just / already / yet）</p><p>yesterday や last year など、過去の時点をはっきり言うときは過去形を使います。</p><div class="ex">I have lived in Tokyo for ten years.</div>`,
+ q:[["I have ___ in Tokyo for ten years.","10年間東京に住んでいます。",["lived","live","living","lives"],"lived","have ＋過去分詞で継続を表します。"],
+["She has ___ finished lunch.","彼女はちょうど昼食を終えたところです。",["just","yet","ever","since"],"just","「ちょうど」は just です。"],
+["Have you ___ been to Okinawa?","沖縄に行ったことはありますか？",["ever","yet","just","since"],"ever","経験をたずねるときは ever です。"],
+["I have never ___ sushi.","すしを食べたことがありません。",["eaten","ate","eat","eating"],"eaten","eat の過去分詞は eaten です。"],
+["He ___ lived here since 2020.","彼は2020年からここに住んでいます。",["has","have","is","was"],"has","he なので has ＋過去分詞です。"],
+["I have known him ___ ten years.","彼とは10年来の知り合いです。",["for","since","from","during"],"for","期間の長さは for です。"],
+["I have been busy ___ last week.","先週からずっと忙しいです。",["since","for","from","ago"],"since","始まりの時点は since です。"],
+["Have you finished your homework ___?","もう宿題は終わりましたか？",["yet","already","just","ever"],"yet","疑問文の「もう」は yet です。"],
+["How ___ have you lived here?","ここにどのくらい住んでいますか？",["long","many","much","old"],"long","期間は How long でたずねます。"],
+["I ___ to Kyoto last year.","去年、京都に行きました。",["went","have gone","have been","go"],"went","last year のように過去の時点を言うときは過去形。ひっかけ注意！"]]},
+{g:3,n:"現在完了進行形",s:"have been ＋ ing",hue:50,
+ r:`<p><b>have / has been ＋ ing形で「（今まで）ずっと〜し続けている」。</b>動作がずっと続いていることを表します。</p><p>know や like など状態を表す動詞は、進行形にせず現在完了（have known）を使います。</p><div class="ex">I have been studying for two hours.</div>`,
+ q:[["I have been ___ for two hours.","2時間ずっと勉強しています。",["studying","studied","study","studies"],"studying","have been のあとは ing形です。"],
+["It has been ___ since this morning.","今朝からずっと雨が降っています。",["raining","rained","rain","rains"],"raining","has been ＋ ing形です。"],
+["She ___ been waiting for an hour.","彼女は1時間ずっと待っています。",["has","have","is","was"],"has","she なので has been です。"],
+["How long have you ___ playing the piano?","どのくらいピアノを弾き続けていますか？",["been","be","being","was"],"been","have been ＋ ing形の形です。"],
+["They have been ___ tennis since noon.","彼らは正午からずっとテニスをしています。",["playing","played","play","plays"],"playing","have been のあとは ing形です。"],
+["We have been ___ about this for a week.","1週間ずっとこのことを話し合っています。",["talking","talked","talk","talks"],"talking","have been ＋ ing形です。"],
+["I have ___ this book for three days.","3日間この本を読み続けています。",["been reading","am reading","was reading","reading"],"been reading","have been reading の形です。"],
+["He has been working here ___ 2022.","彼は2022年からここで働いています。",["since","for","from","in"],"since","始まりの時点は since です。"],
+["How long ___ she been sleeping?","彼女はどのくらい寝ていますか？",["has","have","is","does"],"has","she なので has です。"],
+["I have ___ him for ten years.","彼とは10年来の知り合いです。",["known","been knowing","knowing","know"],"known","know は状態を表すので、進行形にせず have known です。ひっかけ注意！"]]},
+{g:3,n:"分詞",s:"名詞をくわしくする ing形・過去分詞",hue:90,
+ r:`<p><b>ing形は「〜している」、過去分詞は「〜された」の意味で名詞をくわしくします。</b></p><p>1語なら名詞の前（a sleeping baby）、2語以上なら名詞のうしろ（the boy running over there）。</p><div class="ex">This is a car made in Japan.</div>`,
+ q:[["Look at the ___ baby.","眠っている赤ちゃんを見て。",["sleeping","slept","sleep","sleeps"],"sleeping","「〜している」は ing形です。"],
+["The boy ___ over there is Ken.","向こうで走っている男の子はケンです。",["running","ran","run","runs"],"running","2語以上は名詞のうしろに置きます。"],
+["This is a car ___ in Japan.","これは日本で作られた車です。",["made","making","make","makes"],"made","「〜された」は過去分詞です。"],
+["I have a friend ___ in Canada.","カナダに住んでいる友だちがいます。",["living","lived","live","lives"],"living","「〜している」は ing形です。"],
+["The language ___ in Brazil is Portuguese.","ブラジルで話されている言語はポルトガル語です。",["spoken","speaking","spoke","speaks"],"spoken","言語は「話される」ものなので過去分詞です。"],
+["Who is the girl ___ to Mr. Sato?","佐藤先生と話している女の子は誰ですか？",["talking","talked","talk","talks"],"talking","「話している」は ing形です。"],
+["I bought a ___ car.","中古車を買いました。",["used","using","use","uses"],"used","「使われた」車なので used です。"],
+["The picture ___ by him is beautiful.","彼が描いた絵は美しい。",["painted","painting","paint","paints"],"painted","絵は「描かれた」ものなので過去分詞です。"],
+["Do you know the man ___ a red hat?","赤い帽子をかぶった男性を知っていますか？",["wearing","worn","wear","wears"],"wearing","「身に着けている」は ing形です。"],
+["I found a ___ window.","割れた窓を見つけました。",["broken","breaking","broke","break"],"broken","「割られた」窓なので過去分詞です。"]]},
+{g:3,n:"関係代名詞",s:"who / which / that",hue:130,
+ r:`<p><b>関係代名詞は、名詞にうしろから説明を付けます。</b></p><p>人 → who ／ もの・動物 → which ／ that は人にもものにも使えます。</p><p>目的語の役割（〜が…する名詞）なら、関係代名詞を省略することもできます。</p><div class="ex">I have a friend who lives in Osaka.</div>`,
+ q:[["I have a friend ___ lives in Osaka.","大阪に住んでいる友だちがいます。",["who","which","what","where"],"who","人を説明するときは who です。"],
+["This is the book ___ I bought yesterday.","これは私が昨日買った本です。",["which","who","what","where"],"which","ものを説明するときは which です。"],
+["The man ___ is standing there is my uncle.","あそこに立っている男性はおじです。",["who","which","what","where"],"who","人なので who です。"],
+["The dog ___ is running is mine.","走っている犬は私の犬です。",["that","who","what","where"],"that","動物には that（または which）。who は人だけです。"],
+["This is the picture ___ he painted.","これは彼が描いた絵です。",["which","who","what","where"],"which","ものなので which です。"],
+["She is the singer ___ I like the best.","彼女は私が一番好きな歌手です。",["that","which","what","where"],"that","人には that も使えます。which は人には使いません。"],
+["The cake ___ my mother made was delicious.","母が作ったケーキはおいしかった。",["that","who","what","where"],"that","ものには that も使えます。"],
+["I have a cat ___ has blue eyes.","青い目のねこを飼っています。",["which","who","what","where"],"which","動物は which です。"],
+["The boy ___ won the race is my brother.","レースで勝った男の子は弟です。",["who","which","what","where"],"who","人なので who です。"],
+["This is the bag I ___ yesterday.","これは私が昨日買ったかばんです。",["bought","buy","buying","to buy"],"bought","関係代名詞が省略された形。I bought が bag を説明しています。"]]},
+{g:3,n:"間接疑問文",s:"疑問詞 ＋ 主語 ＋ 動詞",hue:170,
+ r:`<p><b>疑問文を文の中に入れると、「疑問詞＋主語＋動詞」のふつうの語順になります。</b></p><p>Where does he live? → I don't know where he lives.</p><p>do / does / did は使わず、動詞の形（-s・過去形）を戻します。</p>`,
+ q:[["I don't know where he ___.","彼がどこに住んでいるか知りません。",["lives","does live","live","is live"],"lives","間接疑問文では does を使わず、lives に戻します。"],
+["Do you know what this ___?","これが何か知っていますか？",["is","does","are","do"],"is","what this is の語順になります。"],
+["Tell me when you ___ born.","いつ生まれたか教えて。",["were","did","are","was"],"were","when you were born の語順です。"],
+["I wonder who ___ this picture.","誰がこの絵を描いたのだろう。",["painted","did paint","paint","does paint"],"painted","who が主語なので、そのまま動詞の過去形が続きます。"],
+["Do you know how old she ___?","彼女が何歳か知っていますか？",["is","does","are","has"],"is","how old she is の語順になります。"],
+["I know ___ she lives.","彼女がどこに住んでいるか知っています。",["where","what","who","which"],"where","「どこに」は where です。"],
+["Can you tell me where the station ___?","駅がどこか教えてもらえますか？",["is","does","are","do"],"is","where the station is の語順になります。"],
+["I don't remember what I ___ yesterday.","昨日何を食べたか覚えていません。",["ate","did eat","eat","eating"],"ate","did を使わず、過去形 ate にします。"],
+["Please tell me what you ___.","何が欲しいか教えてください。",["want","do you want","do want","wants"],"want","what you want のふつうの語順です。"],
+["Do you know ___ he is angry?","なぜ彼が怒っているか知っていますか？",["why","what","who","which"],"why","「なぜ」は why です。"]]},
+{g:3,n:"仮定法",s:"If I were 〜 / I wish 〜",hue:210,
+ r:`<p><b>現実とちがうことを想像するときは、過去形を使います。</b></p><p>If ＋主語＋過去形, 主語＋would / could ＋原形（もし〜なら…するのに）</p><p>I wish ＋主語＋過去形（〜ならいいのに）。be動詞は主語に関係なく were がふつうです。</p><div class="ex">If I were a bird, I could fly.</div>`,
+ q:[["If I ___ a bird, I could fly.","もし私が鳥なら、飛べるのに。",["were","am","be","will be"],"were","仮定法では be動詞は were を使います。"],
+["If I had money, I ___ buy a new car.","お金があれば、新しい車を買うのに。",["would","will","can","do"],"would","仮定法の後半は would ＋原形です。"],
+["I wish I ___ a car.","車を持っていればいいのに。",["had","have","has","having"],"had","I wish のあとは過去形です。"],
+["I wish I ___ speak French.","フランス語が話せたらいいのに。",["could","can","will","do"],"could","I wish のあとは can も過去形の could にします。"],
+["If I ___ you, I would study harder.","もし私があなたなら、もっと勉強するのに。",["were","am","was being","will be"],"were","If I were you は決まった言い方です。"],
+["If he ___ here, he would help us.","彼がここにいれば、手伝ってくれるのに。",["were","is","be","will be"],"were","主語が he でも were を使います。"],
+["If I knew her number, I ___ call her.","彼女の番号を知っていれば、電話できるのに。",["could","can","will","am"],"could","仮定法の後半は could ＋原形です。"],
+["I wish it ___ sunny today.","今日晴れていればいいのに。",["were","is","will be","be"],"were","I wish のあとの be動詞は were です。"],
+["If I ___ time, I would go with you.","時間があれば、一緒に行くのに。",["had","have","has","will have"],"had","仮定法の if の中は過去形です。"],
+["If she lived near here, I ___ see her every day.","彼女が近くに住んでいれば、毎日会えるのに。",["could","can","will","do"],"could","仮定法の後半は could ＋原形です。"]]}
+);
+
+const MIX=[
+["This song ___ loved by young people for many years.","この歌は長年、若者に愛されてきました。",["has been","is being","have","was being"],"has been","現在完了＋受け身。has been ＋過去分詞で「ずっと〜されている」です。"],
+["The man ___ is talking with Ken is my teacher.","ケンと話している男性は私の先生です。",["who","which","what","where"],"who","関係代名詞＋現在進行形。人なので who です。"],
+["I have never ___ a movie as exciting as this.","これほどわくわくする映画は見たことがありません。",["seen","saw","see","seeing"],"seen","現在完了（経験）＋ as 〜 as。see の過去分詞は seen です。"],
+["If I ___ more time, I would learn to play the guitar.","もっと時間があれば、ギターを習うのに。",["had","have","has","will have"],"had","仮定法＋不定詞。if の中は過去形です。"],
+["Do you know when this temple ___ built?","このお寺がいつ建てられたか知っていますか？",["was","is","did","were"],"was","間接疑問文＋受け身。when this temple was built の語順です。"],
+["She is the tallest girl ___ I have ever met.","彼女は私が今まで会った中で一番背の高い女の子です。",["that","which","what","whose"],"that","最上級＋関係代名詞＋現在完了。最上級のあとは that がよく使われます。"],
+["It is fun for me ___ English songs.","英語の歌を歌うのは私にとって楽しい。",["to sing","sing","sang","sung"],"to sing","It is 〜 for 人 to ＋原形の形です。"],
+["Tell me what you ___ doing when the earthquake happened.","地震が起きたとき何をしていたか教えて。",["were","did","are","was"],"were","間接疑問文＋過去進行形。you なので were です。"],
+["The letter ___ in English was difficult to read.","英語で書かれた手紙は読むのが難しかった。",["written","writing","wrote","writes"],"written","分詞＋不定詞。手紙は「書かれた」ものなので過去分詞です。"],
+["Ken has been ___ soccer since he was six.","ケンは6歳からずっとサッカーをしています。",["playing","played","play","plays"],"playing","現在完了進行形＋接続詞 since。has been ＋ ing形です。"],
+["There ___ no buses after ten o'clock last night.","昨夜は10時以降バスがありませんでした。",["were","was","are","is"],"were","There ＋過去。buses は複数なので were です。"],
+["I wish I ___ as tall as my brother.","兄と同じくらい背が高ければいいのに。",["were","am","be","will be"],"were","仮定法＋ as 〜 as。I wish のあとの be動詞は were です。"],
+["My sister is good at ___ the piano.","妹はピアノを弾くのが得意です。",["playing","play","to play","played"],"playing","前置詞 at のあとは動名詞です。"],
+["I don't know which bus I should ___.","どのバスに乗ればいいか分かりません。",["take","took","taking","taken"],"take","間接疑問文＋助動詞。should のあとは原形です。"],
+["How long have you ___ each other?","おたがいに知り合ってどのくらいですか？",["known","been knowing","know","knew"],"known","know は進行形にしないので have known です。"],
+["This is the most interesting book that I have ever ___.","これは私が今まで読んだ中で一番おもしろい本です。",["read","reading","readed","to read"],"read","read の過去分詞は read（発音は「レッド」）です。"],
+["He told me ___ the window.","彼は私に窓を開けるように言いました。",["to open","open","opening","opened"],"to open","tell 人 to ＋原形で「人に〜するように言う」です。"],
+["I want you ___ me.","あなたに手伝ってほしい。",["to help","help","helping","helped"],"to help","want 人 to ＋原形で「人に〜してほしい」です。"],
+["The boy ___ by everyone is Taro.","みんなに愛されている男の子はタロウです。",["loved","loving","love","loves"],"loved","「愛されている」なので過去分詞です。"],
+["When I ___ to the station, the train had already left.","駅に着いたとき、電車はもう出ていました。",["got","get","have got","getting"],"got","過去のある時点の話なので got です。"]
+];
+const READ=[
+{t:"メール：ホームステイ",k:"Eメール",text:`Hi Yuki,
+
+Thank you for your email. I arrived in Japan last Sunday. My host family, the Tanakas, are very kind. They have a son, Ken, and he is twelve years old. Every morning, Ken and I walk to school together. It takes about twenty minutes.
+
+Yesterday, Mrs. Tanaka taught me how to cook miso soup. It was difficult, but it was fun. I want to cook it for my family when I go back to Canada.
+
+Next Saturday, we are going to visit a famous temple in Kyoto. I'm really looking forward to it. Do you know any good places to eat near the temple? Please tell me.
+
+Your friend,
+Emma`,
+ q:[["When did Emma arrive in Japan?","エマはいつ日本に着きましたか。",["Last Sunday.","Last Saturday.","Yesterday.","Next Saturday."],"Last Sunday.","1段落目に I arrived in Japan last Sunday. とあります。"],
+["How does Emma go to school?","エマはどうやって学校に行きますか。",["She walks with Ken.","She goes by bus.","She rides a bike.","Mrs. Tanaka drives her."],"She walks with Ken.","Ken and I walk to school together. とあります。"],
+["What did Emma learn yesterday?","エマは昨日何を習いましたか。",["How to cook miso soup.","How to get to Kyoto.","How to write a letter.","How to speak Japanese."],"How to cook miso soup.","Mrs. Tanaka taught me how to cook miso soup. とあります。"],
+["What does Emma want Yuki to do?","エマはユキに何をしてほしいですか。",["Tell her good places to eat.","Visit Canada with her.","Cook miso soup for her.","Go to the temple with her."],"Tell her good places to eat.","最後に Do you know any good places to eat …? Please tell me. と頼んでいます。"]]},
+{t:"スピーチ：海岸清掃",k:"スピーチ",text:`Last summer, I joined a volunteer activity at the beach near my town. About thirty people came to clean the beach. At first, I thought it would be easy. However, there was a lot of trash, such as plastic bottles and bags. We worked for three hours and collected more than fifty bags of trash.
+
+A woman who joined the activity told me, "Plastic in the sea hurts fish and birds." I was surprised to hear that. Since then, I have tried to use my own bottle and bag.
+
+Small actions can change the world. I want many people to join the activity next year.`,
+ q:[["How many people came to clean the beach?","何人が海岸の清掃に来ましたか。",["About thirty.","About three.","About fifty.","About thirteen."],"About thirty.","About thirty people came とあります。fifty はゴミ袋の数なので注意。"],
+["How long did they work?","彼らはどのくらい作業しましたか。",["For three hours.","For thirty minutes.","For fifty minutes.","For one day."],"For three hours.","We worked for three hours とあります。"],
+["What has the writer done since the activity?","書き手は活動以来、何をしていますか。",["Used his own bottle and bag.","Cleaned the beach every day.","Bought plastic bottles.","Studied about birds."],"Used his own bottle and bag.","Since then, I have tried to use my own bottle and bag. とあります。"],
+["What is the writer's message?","書き手が一番伝えたいことは何ですか。",["Small actions can change the world.","Cleaning the beach is easy.","Fish and birds like plastic.","Summer is the best season."],"Small actions can change the world.","最後の段落が主張です。スピーチは最後にまとめが来ることが多いです。"]]},
+{t:"会話：図書館への道",k:"会話文",text:`Mika: Excuse me. Could you tell me how to get to the city library?
+Man: Sure. Take the Green Line from this station and get off at Sakura Station. It's the third stop.
+Mika: Thank you. How long does it take?
+Man: About ten minutes by train. The library is next to Sakura Park. You can walk there in five minutes from the station.
+Mika: I see. Is the library open today?
+Man: Let me check... It's closed on Mondays. Today is Tuesday, so it's open until seven.
+Mika: Great. Thank you very much.`,
+ q:[["Where does Mika want to go?","ミカはどこに行きたいですか。",["The city library.","Sakura Park.","The Green Line.","Her school."],"The city library.","最初に how to get to the city library とたずねています。"],
+["Which station should Mika get off at?","ミカはどの駅で降りればいいですか。",["Sakura Station.","Green Station.","The first stop.","Park Station."],"Sakura Station.","get off at Sakura Station とあります。"],
+["How long will it take from this station to the library?","この駅から図書館までどのくらいかかりますか。",["About fifteen minutes.","About ten minutes.","About five minutes.","About seven minutes."],"About fifteen minutes.","電車で約10分＋駅から歩いて5分＝約15分。計算が必要な問題です。"],
+["Why can Mika visit the library today?","ミカが今日図書館に行けるのはなぜですか。",["Because today is not Monday.","Because it opens at seven.","Because it is next to the park.","Because the man will take her there."],"Because today is not Monday.","休館日は月曜日で、今日は火曜日だからです。"]]},
+{t:"お知らせ：夏祭り",k:"お知らせ",text:`Minami City Summer Festival
+
+Date: August 10 (Saturday) and August 11 (Sunday)
+Time: 4:00 p.m. - 9:00 p.m.
+Place: Minami Park
+
+- Fireworks start at 8:00 p.m. on Saturday only.
+- You can enjoy dance shows on both days.
+- Please don't come by car. Use buses or trains.
+- If it rains, the festival will be held on August 17 and 18.`,
+ q:[["When do the fireworks start?","花火はいつ始まりますか。",["At 8:00 p.m. on August 10.","At 8:00 p.m. on August 11.","At 4:00 p.m. on both days.","At 9:00 p.m. on August 10."],"At 8:00 p.m. on August 10.","花火は土曜日だけ。土曜日は August 10 です。"],
+["What can people enjoy on both days?","両日とも楽しめるものは何ですか。",["Dance shows.","Fireworks.","Car shows.","Concerts in the rain."],"Dance shows.","You can enjoy dance shows on both days. とあります。"],
+["How should people come to the festival?","どうやってお祭りに来るべきですか。",["By bus or train.","By car.","By bike only.","By taxi."],"By bus or train.","車では来ないで、バスか電車を使うように書かれています。"],
+["If it rains on August 10 and 11, when will the festival be held?","8月10日と11日が雨なら、いつ開かれますか。",["On August 17 and 18.","On August 12 and 13.","On August 10 only.","It will not be held."],"On August 17 and 18.","最後の行に雨の場合の日程があります。"]]},
+{t:"物語：まちがいをこわがらない",k:"物語文",text:`Takeshi was not good at English. In class, he was always afraid of making mistakes, so he never raised his hand.
+
+One day, a new ALT, Mr. Brown, came to his school. Mr. Brown said, "Mistakes are not bad. They help you learn."
+
+After that, Takeshi started to talk to Mr. Brown in English every day after lunch. At first, he could only say a few words. But Mr. Brown always listened to him with a smile. Three months later, Takeshi made a speech in English in front of his class. His classmates were surprised.
+
+Now Takeshi wants to be an English teacher in the future.`,
+ q:[["Why didn't Takeshi raise his hand in class?","タケシはなぜ授業で手を挙げなかったのですか。",["He was afraid of making mistakes.","He didn't like Mr. Brown.","He was always sleepy.","He was good at English."],"He was afraid of making mistakes.","he was always afraid of making mistakes, so he never raised his hand. とあります。so の前が理由です。"],
+["What did Mr. Brown say about mistakes?","ブラウン先生はまちがいについて何と言いましたか。",["They help you learn.","They are very bad.","You should not make them.","They make people sad."],"They help you learn.","Mistakes are not bad. They help you learn. とあります。"],
+["When did Takeshi talk with Mr. Brown?","タケシはいつブラウン先生と話しましたか。",["Every day after lunch.","Every morning before class.","Only on Sundays.","Three months later."],"Every day after lunch.","every day after lunch とあります。"],
+["What does Takeshi want to be in the future?","タケシは将来何になりたいですか。",["An English teacher.","An ALT from Canada.","A speech writer.","A doctor."],"An English teacher.","最後の文に書かれています。"]]}
+];
+const BOSS={
+ b1:{g:1,name:"中1 ボス",hue:330},b2:{g:2,name:"中2 ボス",hue:30},b3:{g:3,name:"中3 ボス",hue:200},
+ bf:{g:0,name:"最終ボス",hue:270}
+};
+const $=id=>document.getElementById(id);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let best=load("egd-best",{});      // {stageIndex: 正解数}
+let weak=load("egd-weak",[]);      // ["stage-question"]
+
+function scene(hp,hue,boss){
+  const eye=hp>0?`<circle cx="146" cy="128" r="6" fill="#17122b"/><circle cx="174" cy="128" r="6" fill="#17122b"/><circle cx="148" cy="126" r="2" fill="#fff"/><circle cx="176" cy="126" r="2" fill="#fff"/><path d="M150 142 q10 8 20 0" stroke="#17122b" stroke-width="3" fill="none" stroke-linecap="round"/>`
+   :`<path d="M141 123 l10 10 M151 123 l-10 10 M169 123 l10 10 M179 123 l-10 10" stroke="#17122b" stroke-width="3" stroke-linecap="round"/>`;
+  return `<defs><linearGradient id="sl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fe0ff"/><stop offset="1" stop-color="#2f8fd8"/></linearGradient>
+  <pattern id="br" width="40" height="20" patternUnits="userSpaceOnUse"><rect width="40" height="20" fill="#2a2150"/><path d="M0 0H40M0 10H40M20 0V10M0 10V20M40 10V20" stroke="#3a2f68" stroke-width="2"/></pattern></defs>
+  <rect width="320" height="140" fill="url(#br)"/>
+  <rect y="140" width="320" height="60" fill="#1a1433"/><path d="M0 140H320" stroke="#463a7a" stroke-width="3"/>
+  <circle cx="40" cy="60" r="10" fill="#ffcc33" opacity=".9"/><rect x="36" y="68" width="8" height="22" fill="#6b4a1f"/>
+  <circle cx="280" cy="60" r="10" fill="#ffcc33" opacity=".9"/><rect x="276" y="68" width="8" height="22" fill="#6b4a1f"/>
+  <g id="mon"><ellipse cx="160" cy="166" rx="54" ry="9" fill="#000" opacity=".35"/>
+  <g class="slime" style="opacity:${hp>0?1:.45};filter:hue-rotate(${hue}deg)"><path d="M110 164 C108 120 130 92 160 92 C190 92 212 120 210 164 Z" fill="url(#sl)" stroke="#1d5a8c" stroke-width="3"/>
+  <ellipse cx="138" cy="110" rx="12" ry="7" fill="#fff" opacity=".55"/>${eye}${boss?`<path d="M141 116 l12 5 M179 116 l-12 5" stroke="#17122b" stroke-width="3" stroke-linecap="round"/>`:""}</g>
+  ${boss?`<path d="M136 96 L132 72 L146 84 L160 66 L174 84 L188 72 L184 96 Z" fill="#ffcc33" stroke="#8a5a00" stroke-width="3" stroke-linejoin="round"/><circle cx="160" cy="84" r="4" fill="#ff5a6a"/>`:""}</g>`;
+}
+const stars=(c,n=10)=>c==null?"☆☆☆":c>=n?"★★★":c>=n*.8?"★★☆":c>=n*.6?"★☆☆":"☆☆☆";
+const bossBtn=(key)=>`<button class="stage boss${best[key]>=12?" clear":""}" data-b="${key}"><span class="no">王</span><span class="t">${esc(BOSS[key].name)}<small>${key==="bf"?"全範囲＋応用問題 ミックス15問":"この学年の全単元 ミックス15問"}</small></span><span class="st">${stars(best[key],15)}</span></button>`;
+
+function show(id){for(const s of document.querySelectorAll(".screen"))s.classList.toggle("on",s.id===id);window.scrollTo(0,0)}
+const GRADES={1:"中1 ダンジョン",2:"中2 ダンジョン",3:"中3 ダンジョン"};
+function renderMap(){
+  $("map").innerHTML=[1,2,3].map(g=>{
+    const list=STAGES.map((st,k)=>({st,k})).filter(x=>x.st.g===g);
+    const c=list.filter(x=>best[x.k]>=8).length;
+    return `<h2>${GRADES[g]}<span class="stat" style="float:right;margin-top:6px">${c} / ${list.length}</span></h2><div class="map">`+
+      list.map(({st,k})=>`<button class="stage${best[k]>=8?" clear":""}" data-k="${k}"><span class="no">${k+1}</span><span class="t">${esc(st.n)}<small>${esc(st.s)}</small></span><span class="st">${stars(best[k])}</span></button>`).join("")+bossBtn("b"+g)+`</div>`;
+  }).join("")+`<h2>最終ボス</h2><div class="map">${bossBtn("bf")}</div>`
+   +`<h2>長文ダンジョン<span class="stat" style="float:right;margin-top:6px">高校入試対策</span></h2><div class="map">`
+   +READ.map((r,p)=>`<button class="stage read${best["r"+p]>=3?" clear":""}" data-r="${p}"><span class="no">文</span><span class="t">${esc(r.t)}<small>${esc(r.k)}・4問・1問30秒</small></span><span class="st">${stars(best["r"+p],4)}</span></button>`).join("")+`</div>`;
+  const cleared=STAGES.filter((_,k)=>best[k]>=8).length;
+  $("total").textContent=`${cleared} / ${STAGES.length} ステージ クリア`;
+  $("totalbar").style.width=(cleared/STAGES.length*100)+"%";
+  const r=$("review");r.style.display=weak.length?"block":"none";r.textContent=`苦手な問題を復習する（${weak.length}問）`;
+  show("s-map");
+}
+let mode,stageK,bossK,qs,i,hp,lives,score,combo,maxCombo,missed,locked;
+function openStage(k){mode="stage";stageK=k;const st=STAGES[k];$("rno").textContent=`中${st.g} ステージ${k+1}`;$("rname").textContent=st.n;$("rbody").innerHTML=st.r;show("s-rule")}
+function begin(list,m){mode=m;qs=list;i=0;hp=qs.length;lives=3;score=0;combo=0;maxCombo=0;missed=[];show("s-game");ask()}
+const pick=(k,j)=>({q:STAGES[k].q[j],id:k+"-"+j,tag:STAGES[k].n});
+function startStage(){const st=STAGES[stageK];begin(shuffle(st.q.map((_,j)=>pick(stageK,j))).slice(0,10),"stage")}
+function openBoss(key){mode="boss";bossK=key;const b=BOSS[key];
+  const units=STAGES.filter(st=>!b.g||st.g===b.g).map(st=>st.n);
+  $("rno").textContent="ボス戦";$("rname").textContent=b.name;
+  $("rbody").innerHTML=`<p><b>単元をまたいだミックス問題が15問。</b>ボスはHPが15あり、体も大きめです。</p>`+
+   (key==="bf"?`<p>全24単元に加えて、2つ以上の文法を組み合わせた<b>応用問題</b>が5問出ます。</p>`:"")+
+   `<p>5問連続で正解すると <b>FEVER</b>。得点が2倍になります。</p><div class="ex">出題範囲：${units.map(esc).join("・")}</div>`;
+  show("s-rule")}
+function startBoss(){const b=BOSS[bossK];let pool=[];
+  STAGES.forEach((st,k)=>{if(!b.g||st.g===b.g)st.q.forEach((_,j)=>pool.push(pick(k,j)))});
+  let list=shuffle(pool).slice(0,bossK==="bf"?10:15);
+  if(bossK==="bf")list=shuffle(list.concat(shuffle(MIX.map((q,j)=>({q,id:"m-"+j,tag:"応用ミックス"}))).slice(0,5)));
+  begin(list,"boss")}
+let readP;
+const psgHTML=t=>t.split(/\n\n+/).map(p=>`<p>${esc(p).replace(/\n/g,"<br>")}</p>`).join("");
+function openRead(p){mode="read";readP=p;const r=READ[p];
+  $("rno").textContent="長文ダンジョン ・ "+r.k;$("rname").textContent=r.t;
+  $("rbody").innerHTML=`<p class="stat" style="white-space:normal">まず本文を読もう。バトル中も本文は見られます。</p><div class="psg">${psgHTML(r.text)}</div>`;
+  show("s-rule")}
+const rpick=(p,j)=>({q:READ[p].q[j],id:"r-"+p+"-"+j,tag:"長文："+READ[p].t,psg:READ[p].text});
+function startRead(){begin(READ[readP].q.map((_,j)=>rpick(readP,j)),"read")}
+function startReview(){const list=shuffle(weak).slice(0,10).map(id=>{const[a,b]=id.split("-");const parts=id.split("-");if(a==="r")return READ[+parts[1]]&&READ[+parts[1]].q[+parts[2]]?rpick(+parts[1],+parts[2]):null;return a==="m"?{q:MIX[+b],id,tag:"応用ミックス"}:STAGES[+a]&&STAGES[+a].q[+b]?pick(+a,+b):null}).filter(x=>x&&x.q);if(!list.length)return;begin(list,"review")}
+function draw(){const boss=mode==="boss";const hue=mode==="review"?300:mode==="read"?60:boss?BOSS[bossK].hue:STAGES[stageK].hue;$("art").innerHTML=scene(hp,hue,boss);$("arena").classList.toggle("fever",combo>=5);$("hpbar").style.width=(hp/qs.length*100)+"%";$("hearts").textContent="♥".repeat(lives)+"♡".repeat(3-lives);$("score").textContent="SCORE "+score;$("combo").textContent=combo>=5?combo+" COMBO! FEVER!":combo>1?combo+" COMBO!":""}
+function ask(){
+  locked=false;const[s,ja,o]=qs[i].q;const ps=qs[i].psg;
+  $("psgbox").style.display=ps?"block":"none";if(ps)$("psgtext").innerHTML=psgHTML(ps);
+  $("q").classList.toggle("long",!!ps);$("opts").classList.toggle("one",!!ps);$("tag").textContent=mode==="stage"?"":"出題："+qs[i].tag;$("prog").textContent=`${i+1} / ${qs.length}`;
+  $("q").innerHTML=esc(s).replace("___","<b>&nbsp;?&nbsp;</b>");$("ja").textContent=ja;
+  $("opts").innerHTML=shuffle(o).map(x=>`<button data-o="${esc(x)}">${esc(x)}</button>`).join("");
+  $("fb").className="fb";$("next").style.display="none";$("arena").classList.remove("timeout");draw();startTimer();
+}
+let LIMIT=15,WARN=5;const GROW=0.9;let tid=null,deadline=0,autoT=null,lastLeft=15;
+function grow(left){const m=$("mon");if(!m)return;const b=mode==="boss",lo=b?1.3:1,hi=b?1.75:1+GROW;const s=lo+(hi-lo)*(1-left/LIMIT);m.setAttribute("transform",`translate(160 166) scale(${s.toFixed(3)}) translate(-160 -166)`)}
+function tick(){
+  const left=Math.max(0,(deadline-Date.now())/1000);
+  $("tbar").style.width=(left/LIMIT*100)+"%";
+  $("tnum").textContent=Math.ceil(left)+"秒";
+  $("timer").classList.toggle("warn",left<WARN&&left>0);
+  lastLeft=left;grow(left);
+  if(left<=0){stopTimer();timeUp()}
+}
+function timeUp(){
+  $("arena").classList.add("timeout");answer(null);
+  autoT=setTimeout(next,2500);
+}
+function startTimer(){stopTimer();const ps=!!qs[i].psg;LIMIT=ps?30:15;WARN=ps?10:5;deadline=Date.now()+LIMIT*1000;tick();tid=setInterval(tick,100)}
+function stopTimer(){if(tid){clearInterval(tid);tid=null}$("timer").classList.remove("warn")}
+function answer(btn){
+  if(locked)return;locked=true;stopTimer();const{q,id}=qs[i];const[s,,,a,e]=q;const ok=!!btn&&btn.dataset.o===a;
+  for(const b of $("opts").children){b.disabled=true;if(b.dataset.o===a)b.classList.add("ok")}
+  if(ok){combo++;maxCombo=Math.max(maxCombo,combo);hp--;score+=(100+(combo-1)*20)*(combo>=5?2:1);if(mode==="review")weak=weak.filter(w=>w!==id);const d=$("dmg");d.classList.remove("go");void d.offsetWidth;d.classList.add("go")}
+  else{if(btn)btn.classList.add("ng");combo=0;lives--;missed.push(q);if(!weak.includes(id))weak.push(id);const ar=$("arena");ar.classList.remove("hit");void ar.offsetWidth;ar.classList.add("hit")}
+  save("egd-weak",weak);
+  $("q").innerHTML=esc(s).replace("___",`<b>${esc(a)}</b>`);
+  const fb=$("fb");fb.className="fb on "+(ok?"ok":"ng");
+  fb.innerHTML=`<strong>${ok?"せいかい！":btn?"ざんねん…":"時間切れ…"}</strong> 答えは <b>${esc(a)}</b><br>${esc(e)}`;
+  draw();grow(lastLeft);const end=lives===0||i===qs.length-1;$("next").textContent=end?"けっかを見る":"つぎへ";$("next").style.display="block";$("next").focus();
+}
+function next(){if(autoT){clearTimeout(autoT);autoT=null}if(!$("s-game").classList.contains("on"))return;if(lives===0||i===qs.length-1)return result();i++;ask()}
+function result(){
+  const cleared=lives>0,correct=qs.length-hp;
+  const bkey=mode==="boss"?bossK:mode==="read"?"r"+readP:stageK;
+  if((mode==="stage"||mode==="boss"||mode==="read")&&cleared){best[bkey]=Math.max(best[bkey]||0,correct);save("egd-best",best)}
+  const rank=!cleared?"…":correct===qs.length?"S":correct>=qs.length*.8?"A":correct>=qs.length*.6?"B":"C";
+  $("rtitle").textContent=!cleared?"ゲームオーバー":hp===0?(mode==="boss"?"ボスを たおした！":"モンスターを たおした！"):"ダンジョンを ぬけだした！";
+  $("rank").textContent=rank;
+  $("rline").textContent=`正解 ${correct} / ${qs.length}問 ／ 最大コンボ ${maxCombo}`;
+  $("rscore").textContent=mode==="review"?`のこりの苦手 ${weak.length}問`:`SCORE ${score}　${stars(best[bkey],mode==="boss"?15:mode==="read"?4:10)}`;
+  $("miss").innerHTML=missed.length?`<p class="stat" style="margin:0 0 6px">まちがえた問題（苦手リストに追加）</p>`+missed.map(q=>`<li>${esc(q[0].includes("___")?q[0].replace("___",q[3]):q[0]+" → "+q[3])}<br><span style="color:var(--dim)">${esc(q[4])}</span></li>`).join(""):"";
+  $("again").textContent=mode==="review"?"もう一度復習する":"もう一度挑戦";
+  $("again").style.display=mode==="review"&&!weak.length?"none":"block";
+  show("s-res");
+}
+$("map").addEventListener("click",e=>{const t=e.target.closest(".stage");if(!t)return;if(t.dataset.b)openBoss(t.dataset.b);else if(t.dataset.r)openRead(+t.dataset.r);else openStage(+t.dataset.k)});
+$("go").addEventListener("click",()=>mode==="boss"?startBoss():mode==="read"?startRead():startStage());
+$("review").addEventListener("click",startReview);
+$("again").addEventListener("click",()=>mode==="review"?startReview():mode==="boss"?startBoss():mode==="read"?startRead():startStage());
+$("next").addEventListener("click",next);
+$("opts").addEventListener("click",e=>{const t=e.target.closest("button");if(t)answer(t)});
+for(const b of document.querySelectorAll("[data-back]"))b.addEventListener("click",renderMap);
+renderMap();
+}
+</script>
+</body>
+</html>
